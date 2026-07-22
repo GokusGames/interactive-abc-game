@@ -81,9 +81,9 @@ The app is a small Node server, so it needs a host that runs Node processes and
 keeps a WebSocket open — **not** a static host (Netlify/Vercel/GitHub Pages won't
 run the backend). The easiest free option is **Render**.
 
-### Option A — Render.com (recommended, free)
+### Option A — Render.com + Neon Postgres (recommended, fully free, data survives)
 
-1. Push this folder to a **GitHub** repo (or use Render's "deploy from local" via CLI).
+1. Push this folder to a **GitHub** repo.
 2. On <https://render.com> → **New → Web Service** → connect the repo.
 3. Settings:
    - **Environment**: `Node`
@@ -93,12 +93,24 @@ run the backend). The easiest free option is **Render**.
 4. Click **Create Web Service**. In ~1 minute you get a public URL like
    `https://your-app.onrender.com` — share that. WebSockets work over `https`/`wss` out of the box.
 
-> **Persistence note:** free instances use an ephemeral filesystem, so the `data/`
-> folder (`leaderboard.json` **and** the saved `games.json`) resets when the service
-> restarts/redeploys. The app itself reloads saved games on startup, so to keep
-> leaderboard history and resumable games permanently, add a Render **Persistent Disk**
-> mounted at the project's `data/` folder (Render → your service → *Disks* → mount path
-> `/opt/render/project/src/data`).
+**Make scores & games permanent (free) with Neon Postgres:**
+
+Render's free filesystem is ephemeral — without a database, `data/` resets whenever
+the service sleeps or redeploys. Point the app at a free Postgres instead:
+
+1. Create a free database at <https://neon.tech> → new project (pick a region near your
+   Render region). Neon creates a database automatically.
+2. Copy the **connection string** it gives you — it looks like:
+   `postgresql://user:password@ep-xxx-123.us-east-2.aws.neon.tech/dbname?sslmode=require`
+3. In Render → your Web Service → **Environment** → **Add Environment Variable**:
+   - **Key**: `DATABASE_URL`
+   - **Value**: the Neon connection string
+   Save — Render redeploys automatically.
+
+That's it. On boot the app **creates its tables automatically** and logs
+`Storage: Postgres (DATABASE_URL)`. Leaderboard and saved/paused games now persist
+across sleeps, redeploys, and restarts. (No `DATABASE_URL` = local JSON-file mode,
+which is what running on your own machine uses.)
 
 ### Option B — Railway / Fly.io / any VPS
 
@@ -124,13 +136,24 @@ Share the printed URL. Good for a quick game night; not meant for permanent host
 ```
 Interactive ABC game/
 ├─ server.js         # HTTP static server + WebSocket game engine
+├─ storage.js        # persistence: Postgres if DATABASE_URL is set, else JSON files
 ├─ config.json       # categories & default settings (edit me)
 ├─ package.json
-├─ data/
-│  ├─ leaderboard.json   # auto-created; cumulative public scores
-│  └─ games.json         # auto-created; saved games (finished & unfinished)
+├─ data/             # used only in local file mode (auto-created)
+│  ├─ leaderboard.json   # cumulative public scores
+│  └─ games.json         # saved games (finished & unfinished)
 └─ public/
    ├─ index.html
    ├─ style.css
    └─ app.js         # client: UI, i18n (en/he), WebSocket sync
 ```
+
+## Storage modes
+
+| `DATABASE_URL` | Mode | Where data lives | Survives restart? |
+|---|---|---|---|
+| **not set** | Local files | `data/*.json` on the machine | Yes, on your own disk |
+| **set** | Postgres | Your database (e.g. Neon) | Yes, anywhere |
+
+The app auto-detects on startup and creates the Postgres tables (`leaderboard`,
+`games`) itself — no manual SQL needed.

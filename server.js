@@ -1,6 +1,7 @@
 // Interactive ABC Game - real-time multiplayer server.
 // Single Node process: serves the static frontend over HTTP and syncs
-// game state over WebSocket. No framework, one dependency (ws).
+// game state over WebSocket. Persistence goes through storage.js, which uses
+// Postgres when DATABASE_URL is set and local JSON files otherwise.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -8,6 +9,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import {
+  initStorage, usingDb,
+  loadLeaderboard as storageLoadLeaderboard,
+  loadGames as storageLoadGames,
+  persistLeaderboard, persistGame
+} from './storage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -37,28 +44,7 @@ const LETTER_MODES = {
 // ---------------------------------------------------------------------------
 // Persistent leaderboard (public, cumulative, survives reconnects/restarts)
 // ---------------------------------------------------------------------------
-function loadLeaderboard() {
-  try {
-    return JSON.parse(fs.readFileSync(LEADERBOARD_FILE, 'utf8'));
-  } catch {
-    return { players: {} };
-  }
-}
-const leaderboard = loadLeaderboard();
-
-let saveTimer = null;
-function saveLeaderboard() {
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(LEADERBOARD_FILE, JSON.stringify(leaderboard, null, 2));
-    } catch (err) {
-      console.error('Failed to save leaderboard:', err);
-    }
-  }, 400);
-}
+let leaderboard = { players: {} }; // populated from storage on startup
 
 function recordPoint(name, categoryId) {
   const key = name.trim().toLowerCase();
@@ -68,7 +54,7 @@ function recordPoint(name, categoryId) {
   entry.total += 1;
   entry.byCategory[categoryId] = (entry.byCategory[categoryId] || 0) + 1;
   leaderboard.players[key] = entry;
-  saveLeaderboard();
+  persistLeaderboard(key, entry);
 }
 
 function leaderboardPayload() {
@@ -99,53 +85,47 @@ function serializeRoom(room) {
   };
 }
 
-let gamesTimer = null;
-function persistGames() {
-  if (gamesTimer) return;
-  gamesTimer = setTimeout(() => {
-    gamesTimer = null;
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      const games = [...rooms.values()]
-        .filter(isListable)
-        .sort((a, b) => b.updatedAt - a.updatedAt)
-        .slice(0, 200)
-        .map(serializeRoom);
-      fs.writeFileSync(GAMES_FILE, JSON.stringify({ games }, null, 2));
-    } catch (err) {
-      console.error('Failed to save games:', err);
-    }
-  }, 500);
+// Snapshot of every listable game, used by storage's file mode to rewrite the file.
+function allSerializedGames() {
+  return [...rooms.values()]
+    .filter(isListable)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 200)
+    .map(serializeRoom);
 }
 
-function loadGames() {
-  let data;
-  try { data = JSON.parse(fs.readFileSync(GAMES_FILE, 'utf8')); } catch { return; }
-  for (const g of (data.games || [])) {
-    const room = {
-      id: g.id,
-      hostId: g.hostId,
-      players: new Map(),
-      settings: g.settings,
-      // Any game that was mid-turn when the server stopped comes back paused.
-      phase: (g.phase === 'answering' || g.phase === 'voting') ? 'paused' : g.phase,
-      turnOrder: g.turnOrder || [],
-      currentIdx: g.currentIdx || 0,
-      currentLetter: g.currentLetter || null,
-      usedLetters: g.usedLetters || [],
-      letterPool: g.letterPool || [],
-      currentAnswer: null,
-      votes: {},
-      lastResult: g.lastResult || null,
-      timerEndsAt: null,
-      timer: null,
-      voteTimer: null,
-      createdAt: g.createdAt || Date.now(),
-      updatedAt: g.updatedAt || Date.now()
-    };
-    for (const p of (g.players || [])) {
-      room.players.set(p.id, { id: p.id, name: p.name, score: p.score, connected: false, ws: null });
-    }
+function reconstructRoom(g) {
+  const room = {
+    id: g.id,
+    hostId: g.hostId,
+    players: new Map(),
+    settings: g.settings,
+    // Any game that was mid-turn when the server stopped comes back paused.
+    phase: (g.phase === 'answering' || g.phase === 'voting') ? 'paused' : g.phase,
+    turnOrder: g.turnOrder || [],
+    currentIdx: g.currentIdx || 0,
+    currentLetter: g.currentLetter || null,
+    usedLetters: g.usedLetters || [],
+    letterPool: g.letterPool || [],
+    currentAnswer: null,
+    votes: {},
+    lastResult: g.lastResult || null,
+    timerEndsAt: null,
+    timer: null,
+    voteTimer: null,
+    createdAt: g.createdAt || Date.now(),
+    updatedAt: g.updatedAt || Date.now()
+  };
+  for (const p of (g.players || [])) {
+    room.players.set(p.id, { id: p.id, name: p.name, score: p.score, connected: false, ws: null });
+  }
+  return room;
+}
+
+async function restoreGames() {
+  const list = await storageLoadGames();
+  for (const g of list) {
+    const room = reconstructRoom(g);
     rooms.set(room.id, room);
   }
   console.log(`Loaded ${rooms.size} saved game(s).`);
@@ -281,7 +261,7 @@ function broadcast(room) {
       p.ws.send(msg);
     }
   }
-  if (isListable(room)) { touch(room); persistGames(); }
+  if (isListable(room)) { touch(room); persistGame(serializeRoom(room)); }
 }
 
 function send(ws, obj) {
@@ -708,8 +688,23 @@ const heartbeat = setInterval(() => {
 }, 30000);
 wss.on('close', () => clearInterval(heartbeat));
 
-loadGames();
+async function main() {
+  await initStorage({
+    dataDir: DATA_DIR,
+    leaderboardFile: LEADERBOARD_FILE,
+    gamesFile: GAMES_FILE,
+    getLeaderboard: () => leaderboard,
+    getGames: () => allSerializedGames()
+  });
+  leaderboard = await storageLoadLeaderboard();
+  await restoreGames();
+  console.log(`Storage: ${usingDb ? 'Postgres (DATABASE_URL)' : 'local JSON files'}`);
+  server.listen(PORT, () => {
+    console.log(`ABC game running on http://localhost:${PORT}`);
+  });
+}
 
-server.listen(PORT, () => {
-  console.log(`ABC game running on http://localhost:${PORT}`);
+main().catch(err => {
+  console.error('Fatal startup error:', err);
+  process.exit(1);
 });
