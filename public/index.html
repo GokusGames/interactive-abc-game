@@ -86,6 +86,7 @@
       </div>
 
       <div id="turn-banner" class="turn-banner"></div>
+      <div id="retry-note" class="retry-note hidden"></div>
 
       <!-- answering: current player -->
       <div id="answer-box" class="phase-box hidden">
@@ -140,6 +141,10 @@
       <h1 data-i18n="game_over">Game Over</h1>
       <div id="winner-line" class="winner"></div>
       <ul id="final-scores" class="players"></ul>
+      <div id="unsolved-box" class="unsolved-box hidden">
+        <div class="unsolved-title" data-i18n="unsolved_letters">Letters nobody got</div>
+        <div id="unsolved-letters" class="unsolved-letters"></div>
+      </div>
       <div class="row">
         <button id="playagain-btn" class="primary hidden" data-i18n="play_again">Play Again</button>
         <button id="home-btn" class="ghost" data-i18n="home">Home</button>

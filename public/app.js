@@ -54,6 +54,8 @@ const I18N = {
     cohost: 'co-host',
     make_cohost: '+ co-host',
     remove_cohost: '− co-host',
+    retry_note: 'This letter was missed — %d/%d have tried it',
+    unsolved_letters: 'Letters nobody got',
     global_leaderboard: 'Global Leaderboard',
     filter_category: 'Filter by category',
     overall: 'Overall',
@@ -131,6 +133,8 @@ const I18N = {
     cohost: 'מנחה-משנה',
     make_cohost: '+ מנחה',
     remove_cohost: '− מנחה',
+    retry_note: 'האות הזו פוספסה — %d/%d כבר ניסו',
+    unsolved_letters: 'אותיות שאף אחד לא פתר',
     global_leaderboard: 'טבלת שיאים כללית',
     filter_category: 'סינון לפי קטגוריה',
     overall: 'כללי',
@@ -355,6 +359,15 @@ function renderGame() {
   $('letter-progress').textContent =
     `${state.usedLetters.length}/${state.totalLetters} · ${state.remaining} ${t('letters_left')}`;
 
+  const retryNote = $('retry-note');
+  const connectedCount = state.players.filter(p => p.connected).length;
+  if (state.retryFailedCount > 0 && connectedCount > 0) {
+    retryNote.textContent = fmt(t('retry_note'), state.retryFailedCount, connectedCount);
+    retryNote.classList.remove('hidden');
+  } else {
+    retryNote.classList.add('hidden');
+  }
+
   const me = state.currentPlayerId === playerId;
   const curPlayer = state.players.find(p => p.id === state.currentPlayerId);
   const curName = curPlayer ? curPlayer.name : '';
@@ -480,6 +493,23 @@ function renderEnd() {
   const list = $('final-scores');
   list.innerHTML = '';
   sorted.forEach(p => list.appendChild(playerLi(p)));
+
+  const unsolvedBox = $('unsolved-box');
+  const unsolved = state.unsolvedLetters || [];
+  if (unsolved.length > 0) {
+    const wrap = $('unsolved-letters');
+    wrap.innerHTML = '';
+    for (const letter of unsolved) {
+      const chip = document.createElement('span');
+      chip.className = 'unsolved-chip';
+      chip.textContent = letter;
+      wrap.appendChild(chip);
+    }
+    unsolvedBox.classList.remove('hidden');
+  } else {
+    unsolvedBox.classList.add('hidden');
+  }
+
   $('playagain-btn').classList.toggle('hidden', !isHost());
   $('waiting-restart').classList.toggle('hidden', isHost());
 }

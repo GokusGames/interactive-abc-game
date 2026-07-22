@@ -65,10 +65,13 @@ button {
   padding: 12px 16px; border-radius: 12px; border: 1px solid transparent;
   background: var(--card2); color: var(--text); transition: transform .05s, filter .15s;
 }
-button:hover { filter: brightness(1.08); }
-button:active { transform: translateY(1px); }
+button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+button:active { transform: translateY(1px); filter: brightness(0.95); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); }
 button.ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+button.ghost:hover { background: var(--card2); border-color: var(--accent); color: var(--text); }
+button.ghost:active { background: var(--card2); border-color: var(--accent2); color: var(--text); }
 button.approve { background: var(--approve); }
 button.reject { background: var(--reject); }
 button:disabled { opacity: .5; cursor: not-allowed; }
@@ -99,6 +102,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .pright { display: flex; align-items: center; gap: 10px; }
 .cohost-btn { padding: 6px 10px; font-size: .78rem; min-width: 0; white-space: nowrap; }
 .cohost-btn.active { border-color: var(--accent2); color: var(--accent2); }
+.cohost-btn.active:hover { background: rgba(139,92,255,.15); }
 .score-pill { font-weight: 800; color: var(--gold); }
 
 /* Game */
@@ -121,6 +125,19 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 
 .turn-banner { margin: 16px 0 4px; font-size: 1.05rem; text-align: center; min-height: 1.4em; }
 .turn-banner .hl { color: var(--gold); font-weight: 700; }
+.retry-note { text-align: center; color: var(--reject); font-size: .85rem; margin: -4px 0 10px; }
+
+/* Host controls row: keep every label on a single line, shrink to fit,
+   stack full-width on narrow screens instead of wrapping the text. */
+#host-controls button {
+  white-space: nowrap;
+  font-size: .85rem;
+  padding: 10px 8px;
+}
+@media (max-width: 480px) {
+  #host-controls { flex-direction: column; }
+  #host-controls button { width: 100%; font-size: .92rem; }
+}
 
 .phase-box { margin-top: 12px; }
 #answer-box { display: flex; gap: 10px; }
@@ -144,6 +161,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 /* End */
 .winner { text-align: center; font-size: 1.3rem; margin: 10px 0 16px; }
 .winner .name { color: var(--gold); font-weight: 800; }
+.unsolved-box { margin: 16px 0; }
+.unsolved-title { color: var(--muted); font-size: .85rem; margin-bottom: 8px; }
+.unsolved-letters { display: flex; flex-wrap: wrap; gap: 6px; }
+.unsolved-chip {
+  background: rgba(239,90,106,.15); border: 1px solid var(--reject); color: var(--reject);
+  font-weight: 700; padding: 4px 10px; border-radius: 8px; font-size: .9rem;
+}
 
 /* Modal */
 .modal {
