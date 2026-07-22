@@ -1,13 +1,13 @@
 {
-  "_comment": "Edit this file to change categories, default timer, letter mode and voting time. Restart the server after editing.",
+  "_comment": "Edit this file to change categories, default timer and letter mode. Restart the server after editing. There is no timer while waiting for other players to approve an answer.",
   "defaultSettings": {
     "letterMode": "en-az",
     "turnSeconds": 15,
     "language": "en"
   },
-  "voteSeconds": 20,
   "port": 3000,
   "categories": [
+    { "id": "mixed",               "en": "Mixed Categories",     "he": "קטגוריות מעורבות" },
     { "id": "singers",            "en": "Singers",              "he": "זמרים" },
     { "id": "bands",              "en": "Bands",                "he": "להקות" },
     { "id": "series",             "en": "TV Series",            "he": "סדרות" },
@@ -48,6 +48,28 @@
     { "id": "hobbies",            "en": "Hobbies",              "he": "תחביבים" },
     { "id": "clothing",           "en": "Clothing Items",       "he": "פריטי לבוש" },
     { "id": "video_game_chars",   "en": "Video Game Characters","he": "דמויות ממשחקי מחשב" },
-    { "id": "tv_hosts",           "en": "TV Hosts",             "he": "מנחי טלוויזיה" }
+    { "id": "tv_hosts",           "en": "TV Hosts",             "he": "מנחי טלוויזיה" },
+    { "id": "historical_places",  "en": "Historical Places",    "he": "מקומות היסטוריים" },
+    { "id": "landmarks",          "en": "Landmarks & Monuments","he": "אתרים וציוני דרך" },
+    { "id": "music_genres",       "en": "Music Genres",         "he": "ז'אנרי מוזיקה" },
+    { "id": "dance_styles",       "en": "Dance Styles",         "he": "סגנונות ריקוד" },
+    { "id": "kitchen_tools",      "en": "Kitchen Utensils",     "he": "כלי מטבח" },
+    { "id": "dog_breeds",         "en": "Dog Breeds",           "he": "גזעי כלבים" },
+    { "id": "birds",              "en": "Birds",                "he": "ציפורים" },
+    { "id": "fish",               "en": "Fish",                 "he": "דגים" },
+    { "id": "insects",            "en": "Insects",              "he": "חרקים" },
+    { "id": "dinosaurs",          "en": "Dinosaurs",            "he": "דינוזאורים" },
+    { "id": "school_subjects",    "en": "School Subjects",      "he": "מקצועות לימוד" },
+    { "id": "social_media",       "en": "Social Media Apps",    "he": "רשתות ואפליקציות חברתיות" },
+    { "id": "disney_characters",  "en": "Disney Characters",    "he": "דמויות דיסני" },
+    { "id": "marvel_characters",  "en": "Marvel Characters",    "he": "דמויות מארוול" },
+    { "id": "dc_characters",      "en": "DC Characters",        "he": "דמויות DC" },
+    { "id": "holidays",           "en": "Holidays & Celebrations","he": "חגים וחגיגות" },
+    { "id": "spices_herbs",       "en": "Spices & Herbs",       "he": "תבלינים ועשבי תיבול" },
+    { "id": "furniture",          "en": "Furniture",            "he": "רהיטים" },
+    { "id": "tools",              "en": "Tools & Equipment",    "he": "כלי עבודה וציוד" },
+    { "id": "gemstones",          "en": "Gemstones & Minerals", "he": "אבנים יקרות ומינרלים" },
+    { "id": "currencies",         "en": "World Currencies",     "he": "מטבעות עולמיים" },
+    { "id": "card_games",         "en": "Card Games",           "he": "משחקי קלפים" }
   ]
 }

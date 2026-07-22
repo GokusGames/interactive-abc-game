@@ -11,16 +11,18 @@ and desktop. English by default, with a Hebrew (RTL) option.
 
 - **Unlimited players** per room. Create a game, share the link, everyone joins the same live room.
 - **Live sync**: current turn, letter, scores and timer update instantly for everyone (WebSocket).
-- **Turn flow**: the player in turn types an answer → the other players vote **✓ Correct** or **✗ Skip/Fail** → point is awarded and the game moves to the next letter/player.
-- **Retry on a miss**: if the current player is voted wrong (or times out), the letter isn't wasted — it passes to the **next player** to try. Only once every connected player has missed a letter does it move on, and that letter is recorded as **unsolved** (shown on the results screen at the end).
+- **Turn flow**: the player in turn types an answer → the other players vote **✓ Correct** or **✗ Skip/Fail** → point is awarded and the game moves to the next letter/player. **No timer while waiting for approval** — voting only resolves once every eligible voter has weighed in (or the host force-skips); nobody gets auto-rejected by a clock.
+- **Retry on a miss**: if the current player is voted wrong (or times out), the letter isn't wasted — it passes to the **next player** to try. Only once every connected player has missed a letter does it move on, and that letter is recorded as **unsolved** (shown on the results screen at the end). There's no cap on misses/skips — a game only ends when the full letter set has been used, everyone disconnects, or the host clicks Finish.
+- **64 categories**, including a **Mixed Categories** mode that picks a random category for every new letter (the same letter's retries all stay on the category it started with).
 - **Letter modes**: `A→Z`, `Z→A`, `א→ת`, `ת→א`, and **random** (a used letter never comes back).
-- **Per-turn timer** (default 15s, configurable 5–60s). Time runs out → counts as a miss (see retry above).
+- **Per-turn timer** (default 15s, configurable 5–60s) for the *answering* player only. Time runs out → counts as a miss (see retry above).
 - **Co-hosts**: the host can grant any other player full host powers with one click (a "+ co-host" button next to their name in the lobby) — they get the same settings screen and the same start/pause/resume/skip/finish controls.
+- **Live lobby**: every change — category, letter order, timer, who's a co-host — updates instantly on everyone's screen, no refresh needed. Non-host players see a read-only summary of the current picks; the moment someone is made co-host, their screen switches live to the full editable settings panel.
 - **Pause & continue later / Finish**: the host can **pause** a game (it's saved and can be resumed from the exact same letter, player and scores) or **finish** it early.
 - **Games list**: a browsable list of every game — finished and unfinished. Open a finished game to review its result, or continue an unfinished one from where it stopped. Games survive disconnects **and full server restarts** (saved to `data/games.json`).
-- **Persistent public leaderboard** — cumulative scores per player, overall and per category, surviving disconnects and reconnects.
-- **Reconnect handling**: refresh or drop your connection and you rejoin your seat automatically. A player who disconnects mid-turn is auto-skipped so the game never stalls. If the original host is gone when a saved game is re-opened, control passes to whoever is present.
-- **Editable config file** — categories, default timer, default letter order and vote time all live in `config.json`.
+- **Persistent public leaderboard** — cumulative scores per player, overall and per category, surviving disconnects and reconnects. In Mixed Categories mode, points are credited to whichever real category was actually played, not to "Mixed" itself.
+- **Reconnect handling**: a dropped WebSocket (network blip, phone lock, backgrounded tab) auto-reconnects and re-announces itself, so a brief drop never looks like someone left. Host/co-host status is only ever handed to someone else if literally nobody with host powers is still connected — a momentary blip on the host's side can't silently bump a co-host into their seat.
+- **Editable config file** — categories, default timer and default letter order all live in `config.json`.
 - **Minimal**: one Node process, one dependency (`ws`), vanilla-JS frontend.
 
 ---

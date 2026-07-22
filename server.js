@@ -24,13 +24,22 @@ const GAMES_FILE = path.join(DATA_DIR, 'games.json');
 
 const CONFIG = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
 const PORT = process.env.PORT || CONFIG.port || 3000;
-const VOTE_SECONDS = CONFIG.voteSeconds || 20;
 
 // ---------------------------------------------------------------------------
 // Alphabets & letter modes
 // ---------------------------------------------------------------------------
 const EN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const HE = 'אבגדהוזחטיכלמנסעפצקרשת'.split('');
+
+const MIXED_CATEGORY_ID = 'mixed';
+const REAL_CATEGORY_IDS = CONFIG.categories.map(c => c.id).filter(id => id !== MIXED_CATEGORY_ID);
+
+// Picks the category actually in play for a NEW letter: a random real category
+// when the room is set to "Mixed Categories", otherwise just the fixed setting.
+function pickCategoryFor(room) {
+  if (room.settings.category !== MIXED_CATEGORY_ID) return room.settings.category;
+  return REAL_CATEGORY_IDS[Math.floor(Math.random() * REAL_CATEGORY_IDS.length)];
+}
 
 const LETTER_MODES = {
   'en-az':     { alphabet: EN, order: 'seq' },
@@ -81,6 +90,7 @@ function serializeRoom(room) {
     letterPool: room.letterPool,
     failedThisLetter: [...room.failedThisLetter],
     unsolvedLetters: room.unsolvedLetters,
+    currentCategory: room.currentCategory,
     lastResult: room.lastResult,
     createdAt: room.createdAt,
     updatedAt: room.updatedAt,
@@ -115,6 +125,7 @@ function reconstructRoom(g) {
     votes: {},
     failedThisLetter: new Set(g.failedThisLetter || []),
     unsolvedLetters: g.unsolvedLetters || [],
+    currentCategory: g.currentCategory || null,
     lastResult: g.lastResult || null,
     timerEndsAt: null,
     timer: null,
@@ -192,6 +203,7 @@ function createRoom(hostName) {
     votes: {}, // voterId -> 'approve' | 'reject'
     failedThisLetter: new Set(), // player ids who already missed the current letter
     unsolvedLetters: [], // letters nobody managed to answer
+    currentCategory: null, // the category actually in play for this letter (random pick when settings.category === 'mixed')
     lastResult: null, // { letter, name, answer, success }
     timerEndsAt: null,
     timer: null,
@@ -231,6 +243,21 @@ function reassignHost(room, joiningId) {
   if (next) { room.hostId = next.id; room.coHosts.delete(next.id); }
 }
 
+// True while the named host OR any co-host is actually connected. As long as
+// this holds, nobody's "hostId" should ever be touched — a co-host already has
+// full powers via canHost(), so a brief drop by the primary host (a heartbeat
+// miss, a phone screen lock, a wifi blip) must not silently and permanently
+// hand the room over to someone else.
+function anyoneInControl(room) {
+  const host = room.players.get(room.hostId);
+  if (host && host.connected) return true;
+  for (const id of room.coHosts) {
+    const p = room.players.get(id);
+    if (p && p.connected) return true;
+  }
+  return false;
+}
+
 function currentPlayer(room) {
   const id = room.turnOrder[room.currentIdx];
   return room.players.get(id) || null;
@@ -264,6 +291,7 @@ function snapshot(room) {
       })),
       currentPlayerId: cur ? cur.id : null,
       currentLetter: room.currentLetter,
+      currentCategory: room.currentCategory,
       usedLetters: room.usedLetters,
       remaining: room.letterPool.length,
       totalLetters: room.usedLetters.length + room.letterPool.length,
@@ -303,6 +331,7 @@ function startGame(room) {
   room.lastResult = null;
   room.failedThisLetter = new Set();
   room.unsolvedLetters = [];
+  room.currentCategory = null;
   // Reset per-game scores; snake through connected players.
   room.turnOrder = connectedPlayers(room).map(p => p.id);
   for (const p of room.players.values()) p.score = 0;
@@ -361,6 +390,7 @@ function startTurn(room, keepLetter = false) {
     room.currentLetter = letter;
     room.usedLetters.push(letter);
     room.failedThisLetter = new Set();
+    room.currentCategory = pickCategoryFor(room); // fresh pick per letter; retries keep it
   }
 
   room.phase = 'answering';
@@ -377,11 +407,9 @@ function submitAnswer(room, playerId, text) {
   room.currentAnswer = String(text || '').slice(0, 100);
   room.phase = 'voting';
   room.votes = {};
-  if (eligibleVoters(room).length > 0) {
-    room.timerEndsAt = Date.now() + VOTE_SECONDS * 1000;
-    room.voteTimer = setTimeout(() => tallyVotes(room), VOTE_SECONDS * 1000);
-  }
-  // If no eligible voters, the answering player self-resolves (buttons shown).
+  // No timer while waiting for approval — voting resolves only once every
+  // eligible voter has weighed in (or the host force-skips). If nobody is
+  // eligible to vote, the answering player self-resolves (buttons shown).
   broadcast(room);
 }
 
@@ -452,7 +480,7 @@ function resolveTurn(room, success) {
 
   if (success) {
     player.score += 1;
-    recordPoint(player.name, room.settings.category);
+    recordPoint(player.name, room.currentCategory || room.settings.category);
     room.currentIdx = (room.currentIdx + 1) % Math.max(room.turnOrder.length, 1);
     return startTurn(room); // draw a fresh letter
   }
@@ -650,10 +678,10 @@ function joinRoom(room, ws, ctx, playerId, name) {
       room.turnOrder.push(player.id);
     }
   }
-  // If the room's host is absent (e.g. a game re-opened from the list after a
-  // restart), hand control to whoever is present (a co-host first).
-  const host = room.hostId && room.players.get(room.hostId);
-  if (!host || !host.connected) reassignHost(room, player.id);
+  // Only reassign if truly nobody with host powers is connected right now
+  // (e.g. a game re-opened from the list after a restart). A host or co-host
+  // who is merely mid-reconnect keeps their role.
+  if (!anyoneInControl(room)) reassignHost(room, player.id);
   ctx.room = room;
   ctx.playerId = player.id;
   return player;
@@ -667,8 +695,8 @@ function handleDisconnect(ctx) {
   player.connected = false;
   player.ws = null;
 
-  // Reassign the primary host if they left (prefer a co-host).
-  if (room.hostId === player.id) reassignHost(room);
+  // Only reassign if that leaves NOBODY with host powers connected.
+  if (!anyoneInControl(room)) reassignHost(room);
 
   // If the disconnected player was mid-turn, auto-skip to keep the game moving.
   const cur = room.turnOrder[room.currentIdx];
