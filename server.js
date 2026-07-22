@@ -71,6 +71,7 @@ function serializeRoom(room) {
   return {
     id: room.id,
     hostId: room.hostId,
+    coHosts: [...room.coHosts],
     settings: room.settings,
     phase: room.phase,
     turnOrder: room.turnOrder,
@@ -98,6 +99,7 @@ function reconstructRoom(g) {
   const room = {
     id: g.id,
     hostId: g.hostId,
+    coHosts: new Set(g.coHosts || []),
     players: new Map(),
     settings: g.settings,
     // Any game that was mid-turn when the server stopped comes back paused.
@@ -169,6 +171,7 @@ function createRoom(hostName) {
   const room = {
     id: makeRoomId(),
     hostId: null,
+    coHosts: new Set(), // player ids with full host powers
     players: new Map(), // playerId -> { id, name, score, connected, ws }
     settings: {
       category: CONFIG.categories[0].id,
@@ -210,6 +213,18 @@ function connectedPlayers(room) {
   return [...room.players.values()].filter(p => p.connected);
 }
 
+// The primary host and any co-hosts share the same powers.
+function canHost(room, playerId) {
+  return playerId === room.hostId || room.coHosts.has(playerId);
+}
+
+// Hand the primary host role to someone present (prefer an existing co-host).
+function reassignHost(room, joiningId) {
+  const coHost = [...room.coHosts].map(id => room.players.get(id)).find(p => p && p.connected);
+  const next = coHost || connectedPlayers(room)[0] || (joiningId && room.players.get(joiningId));
+  if (next) { room.hostId = next.id; room.coHosts.delete(next.id); }
+}
+
 function currentPlayer(room) {
   const id = room.turnOrder[room.currentIdx];
   return room.players.get(id) || null;
@@ -235,6 +250,7 @@ function snapshot(room) {
     room: {
       id: room.id,
       hostId: room.hostId,
+      coHosts: [...room.coHosts],
       phase: room.phase,
       settings: room.settings,
       players: [...room.players.values()].map(p => ({
@@ -372,9 +388,19 @@ function selfResolve(room, playerId, success) {
 }
 
 function hostSkip(room, playerId) {
-  if (playerId !== room.hostId) return;
+  if (!canHost(room, playerId)) return;
   if (room.phase !== 'answering' && room.phase !== 'voting') return;
   resolveTurn(room, false);
+}
+
+// A host promotes/demotes another player to co-host (same powers).
+function setCoHost(room, requesterId, targetId, value) {
+  if (!canHost(room, requesterId)) return;      // only hosts can assign
+  if (!room.players.has(targetId)) return;
+  if (targetId === room.hostId) return;         // the primary host can't be toggled
+  if (value) room.coHosts.add(targetId);
+  else room.coHosts.delete(targetId);
+  broadcast(room);
 }
 
 function resolveTurn(room, success) {
@@ -405,14 +431,14 @@ function endGame(room) {
 
 // Host finishes the game early (points already banked per turn).
 function finishGame(room, playerId) {
-  if (playerId !== room.hostId) return;
+  if (!canHost(room, playerId)) return;
   if (room.phase === 'ended') return;
   endGame(room);
 }
 
 // Host pauses to continue later — state is frozen and saved to disk.
 function pauseGame(room, playerId) {
-  if (playerId !== room.hostId) return;
+  if (!canHost(room, playerId)) return;
   if (room.phase !== 'answering' && room.phase !== 'voting') return;
   clearTimers(room);
   room.currentAnswer = null;
@@ -423,7 +449,7 @@ function pauseGame(room, playerId) {
 
 // Host resumes a paused game from the same letter / same player.
 function resumeGame(room, playerId) {
-  if (playerId !== room.hostId) return;
+  if (!canHost(room, playerId)) return;
   if (room.phase !== 'paused') return;
   if (connectedPlayers(room).length === 0) return;
   if (room.currentLetter) {
@@ -483,11 +509,14 @@ function handleMessage(ws, ctx, data) {
     }
     case 'start': {
       const room = ctx.room;
-      if (room && ctx.playerId === room.hostId && connectedPlayers(room).length >= 1) {
+      if (room && canHost(room, ctx.playerId) && connectedPlayers(room).length >= 1) {
         startGame(room);
       }
       break;
     }
+    case 'setCoHost':
+      if (ctx.room) setCoHost(ctx.room, ctx.playerId, msg.targetId, !!msg.value);
+      break;
     case 'answer':
       if (ctx.room) submitAnswer(ctx.room, ctx.playerId, msg.text);
       break;
@@ -514,7 +543,7 @@ function handleMessage(ws, ctx, data) {
       break;
     case 'restart': {
       const room = ctx.room;
-      if (room && ctx.playerId === room.hostId) {
+      if (room && canHost(room, ctx.playerId)) {
         room.phase = 'lobby';
         room.lastResult = null;
         clearTimers(room);
@@ -529,7 +558,7 @@ function handleMessage(ws, ctx, data) {
 }
 
 function applySettings(room, playerId, settings) {
-  if (playerId !== room.hostId) return;
+  if (!canHost(room, playerId)) return;
   if (room.phase !== 'lobby') return;
   if (settings.category && CONFIG.categories.some(c => c.id === settings.category)) {
     room.settings.category = settings.category;
@@ -572,9 +601,9 @@ function joinRoom(room, ws, ctx, playerId, name) {
     }
   }
   // If the room's host is absent (e.g. a game re-opened from the list after a
-  // restart), hand control to whoever is actually present.
+  // restart), hand control to whoever is present (a co-host first).
   const host = room.hostId && room.players.get(room.hostId);
-  if (!host || !host.connected) room.hostId = player.id;
+  if (!host || !host.connected) reassignHost(room, player.id);
   ctx.room = room;
   ctx.playerId = player.id;
   return player;
@@ -588,11 +617,8 @@ function handleDisconnect(ctx) {
   player.connected = false;
   player.ws = null;
 
-  // Reassign host if needed.
-  if (room.hostId === player.id) {
-    const next = connectedPlayers(room)[0];
-    room.hostId = next ? next.id : room.hostId;
-  }
+  // Reassign the primary host if they left (prefer a co-host).
+  if (room.hostId === player.id) reassignHost(room);
 
   // If the disconnected player was mid-turn, auto-skip to keep the game moving.
   const cur = room.turnOrder[room.currentIdx];
