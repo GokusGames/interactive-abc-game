@@ -30,6 +30,8 @@ const PORT = process.env.PORT || CONFIG.port || 3000;
 // ---------------------------------------------------------------------------
 const EN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const HE = 'אבגדהוזחטיכלמנסעפצקרשת'.split('');
+// Ъ, Ы and Ь never start a Russian word, so they're excluded like a real word game would.
+const RU = 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЭЮЯ'.split('');
 
 const MIXED_CATEGORY_ID = 'mixed';
 const REAL_CATEGORY_IDS = CONFIG.categories.map(c => c.id).filter(id => id !== MIXED_CATEGORY_ID);
@@ -47,7 +49,10 @@ const LETTER_MODES = {
   'en-random': { alphabet: EN, order: 'random' },
   'he-az':     { alphabet: HE, order: 'seq' },
   'he-za':     { alphabet: [...HE].reverse(), order: 'seq' },
-  'he-random': { alphabet: HE, order: 'random' }
+  'he-random': { alphabet: HE, order: 'random' },
+  'ru-az':     { alphabet: RU, order: 'seq' },
+  'ru-za':     { alphabet: [...RU].reverse(), order: 'seq' },
+  'ru-random': { alphabet: RU, order: 'random' }
 };
 
 // ---------------------------------------------------------------------------

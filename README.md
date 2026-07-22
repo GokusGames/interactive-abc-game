@@ -3,7 +3,7 @@
 A real-time multiplayer "categories through the alphabet" game. Pick a category,
 go through the letters, type an answer on your turn, and the other players vote
 whether it counts. Live sync over **WebSockets** — no polling. Works on mobile
-and desktop. English by default, with a Hebrew (RTL) option.
+and desktop. English by default, with Hebrew (RTL) and Russian options.
 
 ---
 
@@ -14,7 +14,8 @@ and desktop. English by default, with a Hebrew (RTL) option.
 - **Turn flow**: the player in turn types an answer → the other players vote **✓ Correct** or **✗ Skip/Fail** → point is awarded and the game moves to the next letter/player. **No timer while waiting for approval** — voting only resolves once every eligible voter has weighed in (or the host force-skips); nobody gets auto-rejected by a clock.
 - **Retry on a miss**: if the current player is voted wrong (or times out), the letter isn't wasted — it passes to the **next player** to try. Only once every connected player has missed a letter does it move on, and that letter is recorded as **unsolved** (shown on the results screen at the end). There's no cap on misses/skips — a game only ends when the full letter set has been used, everyone disconnects, or the host clicks Finish.
 - **64 categories**, including a **Mixed Categories** mode that picks a random category for every new letter (the same letter's retries all stay on the category it started with).
-- **Letter modes**: `A→Z`, `Z→A`, `א→ת`, `ת→א`, and **random** (a used letter never comes back).
+- **Letter modes**: `A→Z`/`Z→A` (English), `א→ת`/`ת→א` (Hebrew), `А→Я`/`Я→А` (Russian, 30 letters — Ъ, Ы, Ь excluded since no word starts with them), plus **random** for each alphabet (a used letter never comes back).
+- **Languages**: English, Hebrew (RTL), and Russian — switchable anytime from the top bar, applies to the whole UI plus all 64 category names.
 - **Per-turn timer** (default 15s, configurable 5–60s) for the *answering* player only. Time runs out → counts as a miss (see retry above).
 - **Co-hosts**: the host can grant any other player full host powers with one click (a "+ co-host" button next to their name in the lobby) — they get the same settings screen and the same start/pause/resume/skip/finish controls.
 - **Live lobby**: every change — category, letter order, timer, who's a co-host — updates instantly on everyone's screen, no refresh needed. Non-host players see a read-only summary of the current picks; the moment someone is made co-host, their screen switches live to the full editable settings panel.
