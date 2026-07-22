@@ -192,6 +192,7 @@ let state = null;      // latest room snapshot
 let ws = null;
 let wsReady = false;
 let pendingJoin = null; // { mode:'create'|'join', roomId }
+let myRoomId = null; // set once we're in a room, used to auto-rejoin after a drop
 let hasVoted = false;
 let lastPhaseKey = '';
 
@@ -206,7 +207,14 @@ function connect() {
   ws = new WebSocket(`${proto}://${location.host}`);
   ws.onopen = () => {
     wsReady = true;
-    if (pendingJoin) doJoin(pendingJoin);
+    if (pendingJoin) {
+      doJoin(pendingJoin);
+    } else if (myRoomId) {
+      // Raw WebSocket reconnect after a drop (network blip, phone lock, etc).
+      // Re-announce ourselves so the server marks us connected again — without
+      // this, a brief disconnect could look permanent and hand off host powers.
+      sendWs({ type: 'join', roomId: myRoomId, playerId, name: myName });
+    }
   };
   ws.onmessage = (ev) => {
     let msg; try { msg = JSON.parse(ev.data); } catch { return; }
@@ -236,6 +244,7 @@ function doJoin(info) {
 function handleServer(msg) {
   switch (msg.type) {
     case 'joined':
+      myRoomId = msg.roomId;
       history.replaceState(null, '', `?room=${msg.roomId}`);
       break;
     case 'state':
@@ -293,11 +302,22 @@ function renderLobby() {
 
   const host = isHost();
   $('host-settings').classList.toggle('hidden', !host);
+  $('settings-summary').classList.toggle('hidden', host);
   $('waiting-host').classList.toggle('hidden', host);
 
   if (host) {
     syncSettingsControls();
+  } else {
+    syncSettingsSummary();
   }
+}
+
+// Read-only view for non-hosts: updates live whenever the host/co-host
+// changes settings, so nobody needs to refresh to see the current picks.
+function syncSettingsSummary() {
+  $('summary-category').textContent = catLabel(state.settings.category);
+  $('summary-lettermode').textContent = t('letter_modes')[state.settings.letterMode] || state.settings.letterMode;
+  $('summary-timer').textContent = state.settings.turnSeconds + t('seconds_short');
 }
 
 function syncSettingsControls() {
@@ -355,7 +375,8 @@ function playerLi(p, controls) {
 let timerInterval = null;
 function renderGame() {
   $('current-letter').textContent = state.currentLetter || '?';
-  $('game-category').textContent = catLabel(state.settings.category);
+  $('game-category').textContent = catLabel(state.currentCategory || state.settings.category);
+  $('mixed-badge').classList.toggle('hidden', state.settings.category !== 'mixed');
   $('letter-progress').textContent =
     `${state.usedLetters.length}/${state.totalLetters} · ${state.remaining} ${t('letters_left')}`;
 
@@ -452,7 +473,7 @@ function renderGame() {
 // ----- Paused -----
 function renderPaused() {
   $('paused-letter').textContent = state.currentLetter || '⏸';
-  $('paused-category').textContent = catLabel(state.settings.category);
+  $('paused-category').textContent = catLabel(state.currentCategory || state.settings.category);
   $('paused-progress').textContent =
     `${state.usedLetters.length}/${state.totalLetters} · ${state.remaining} ${t('letters_left')}`;
   const list = $('paused-scores');
@@ -522,7 +543,9 @@ function renderLeaderboard(msg) {
   lbData = msg;
   const sel = $('lb-category');
   if (sel.options.length <= 1) {
-    for (const c of msg.categories) {
+    // "Mixed Categories" never accumulates points under its own id — points
+    // always land under whichever real category was actually played.
+    for (const c of msg.categories.filter(c => c.id !== 'mixed')) {
       const o = document.createElement('option');
       o.value = c.id; o.textContent = c[lang] || c.en;
       sel.appendChild(o);

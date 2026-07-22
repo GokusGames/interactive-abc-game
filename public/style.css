@@ -100,6 +100,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .badge-host { font-size: .7rem; background: var(--accent); padding: 2px 6px; border-radius: 6px; }
 .badge-cohost { font-size: .7rem; background: var(--accent2); padding: 2px 6px; border-radius: 6px; }
 .pright { display: flex; align-items: center; gap: 10px; }
+#settings-summary { margin-top: 6px; }
+.summary-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 9px 0; border-bottom: 1px solid var(--border);
+}
+.summary-row:last-child { border-bottom: none; }
+.summary-row strong { color: var(--text); font-weight: 700; }
 .cohost-btn { padding: 6px 10px; font-size: .78rem; min-width: 0; white-space: nowrap; }
 .cohost-btn.active { border-color: var(--accent2); color: var(--accent2); }
 .cohost-btn.active:hover { background: rgba(139,92,255,.15); }
@@ -114,7 +121,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   font-size: 2.4rem; font-weight: 800;
 }
 .game-meta { flex: 1; }
-.category-name { font-size: 1.2rem; font-weight: 700; }
+.category-name { font-size: 1.2rem; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.mixed-badge { font-size: 1rem; }
 .progress { color: var(--muted); font-size: .85rem; margin-top: 4px; }
 .timer-ring {
   width: 60px; height: 60px; flex: 0 0 60px; border-radius: 50%;

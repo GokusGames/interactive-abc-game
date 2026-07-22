@@ -71,6 +71,13 @@
 
         <button id="start-btn" class="primary" data-i18n="start_game">Start Game</button>
       </div>
+
+      <div id="settings-summary" class="hidden">
+        <h2 data-i18n="settings">Game settings</h2>
+        <div class="summary-row"><span class="muted" data-i18n="category">Category</span><strong id="summary-category"></strong></div>
+        <div class="summary-row"><span class="muted" data-i18n="letter_mode">Letter order</span><strong id="summary-lettermode"></strong></div>
+        <div class="summary-row"><span class="muted" data-i18n="turn_timer">Turn timer</span><strong id="summary-timer"></strong></div>
+      </div>
       <p id="waiting-host" class="muted hidden" data-i18n="waiting_host">Waiting for the host to start…</p>
     </section>
 
@@ -79,7 +86,7 @@
       <div class="game-top">
         <div class="letter-badge" id="current-letter">?</div>
         <div class="game-meta">
-          <div class="category-name" id="game-category"></div>
+          <div class="category-name"><span id="game-category"></span><span id="mixed-badge" class="mixed-badge hidden">🎲</span></div>
           <div class="progress" id="letter-progress"></div>
         </div>
         <div class="timer-ring" id="timer-ring"><span id="timer-num">–</span></div>
