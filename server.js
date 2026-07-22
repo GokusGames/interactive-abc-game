@@ -194,7 +194,7 @@ function createRoom(hostName) {
     coHosts: new Set(), // player ids with full host powers
     players: new Map(), // playerId -> { id, name, score, connected, ws }
     settings: {
-      category: CONFIG.categories[0].id,
+      category: CONFIG.defaultSettings.category || CONFIG.categories[0].id,
       letterMode: CONFIG.defaultSettings.letterMode,
       turnSeconds: CONFIG.defaultSettings.turnSeconds
     },
@@ -565,6 +565,9 @@ function handleMessage(ws, ctx, data) {
 
   switch (msg.type) {
     case 'create': {
+      // Creating a new room while already in one (e.g. from the Home overlay)
+      // must leave the old room properly, not just silently abandon it.
+      if (ctx.room) leaveRoom(ctx.room, ctx.playerId);
       const room = createRoom();
       const player = joinRoom(room, ws, ctx, msg.playerId, msg.name);
       room.hostId = player.id;
@@ -576,6 +579,7 @@ function handleMessage(ws, ctx, data) {
     case 'join': {
       const room = rooms.get((msg.roomId || '').toUpperCase());
       if (!room) return send(ws, { type: 'error', code: 'no_room', message: 'Room not found' });
+      if (ctx.room && ctx.room.id !== room.id) leaveRoom(ctx.room, ctx.playerId);
       const player = joinRoom(room, ws, ctx, msg.playerId, msg.name);
       if (!room.hostId) room.hostId = player.id;
       send(ws, { type: 'joined', roomId: room.id, playerId: player.id, hostId: room.hostId });
@@ -692,10 +696,12 @@ function joinRoom(room, ws, ctx, playerId, name) {
   return player;
 }
 
-function handleDisconnect(ctx) {
-  const room = ctx.room;
-  if (!room) return;
-  const player = room.players.get(ctx.playerId);
+// Marks a player as gone from a room — used both for a real socket close
+// (handleDisconnect) and when the SAME connection moves to a different room
+// (creating or joining elsewhere), so the old room never keeps showing them
+// as "connected" once they've moved on.
+function leaveRoom(room, playerId) {
+  const player = room.players.get(playerId);
   if (!player) return;
   player.connected = false;
   player.ws = null;
@@ -703,7 +709,7 @@ function handleDisconnect(ctx) {
   // Only reassign if that leaves NOBODY with host powers connected.
   if (!anyoneInControl(room)) reassignHost(room);
 
-  // If the disconnected player was mid-turn, auto-skip to keep the game moving.
+  // If the leaving player was mid-turn, auto-skip to keep the game moving.
   const cur = room.turnOrder[room.currentIdx];
   if ((room.phase === 'answering' || room.phase === 'voting') && cur === player.id) {
     resolveTurn(room, false);
@@ -729,6 +735,11 @@ function handleDisconnect(ctx) {
       }
     }, 5 * 60 * 1000);
   }
+}
+
+function handleDisconnect(ctx) {
+  if (!ctx.room) return;
+  leaveRoom(ctx.room, ctx.playerId);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 {
   "_comment": "Edit this file to change categories, default timer and letter mode. Restart the server after editing. There is no timer while waiting for other players to approve an answer.",
   "defaultSettings": {
+    "category": "singers",
     "letterMode": "en-az",
     "turnSeconds": 15,
     "language": "en"
