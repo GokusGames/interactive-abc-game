@@ -93,8 +93,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .players li.me { border-color: var(--accent); }
 .players li.turn { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
 .players li.off { opacity: .45; }
-.pname { display: flex; align-items: center; gap: 8px; }
+.pname { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .badge-host { font-size: .7rem; background: var(--accent); padding: 2px 6px; border-radius: 6px; }
+.badge-cohost { font-size: .7rem; background: var(--accent2); padding: 2px 6px; border-radius: 6px; }
+.pright { display: flex; align-items: center; gap: 10px; }
+.cohost-btn { padding: 6px 10px; font-size: .78rem; min-width: 0; white-space: nowrap; }
+.cohost-btn.active { border-color: var(--accent2); color: var(--accent2); }
 .score-pill { font-weight: 800; color: var(--gold); }
 
 /* Game */

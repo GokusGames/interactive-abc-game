@@ -51,6 +51,9 @@ const I18N = {
     review_game: 'Review',
     no_games: 'No games yet. Create one to get started!',
     players_n: '%d players',
+    cohost: 'co-host',
+    make_cohost: '+ co-host',
+    remove_cohost: '− co-host',
     global_leaderboard: 'Global Leaderboard',
     filter_category: 'Filter by category',
     overall: 'Overall',
@@ -125,6 +128,9 @@ const I18N = {
     review_game: 'צפייה',
     no_games: 'אין עדיין משחקים. צרו אחד כדי להתחיל!',
     players_n: '%d שחקנים',
+    cohost: 'מנחה-משנה',
+    make_cohost: '+ מנחה',
+    remove_cohost: '− מנחה',
     global_leaderboard: 'טבלת שיאים כללית',
     filter_category: 'סינון לפי קטגוריה',
     overall: 'כללי',
@@ -265,7 +271,10 @@ function render() {
   }
 }
 
-function isHost() { return state && state.hostId === playerId; }
+function isHost() {
+  return state && (state.hostId === playerId || (state.coHosts || []).includes(playerId));
+}
+function isCoHost(id) { return state && (state.coHosts || []).includes(id); }
 function catLabel(id) {
   const c = config && config.categories.find(c => c.id === id);
   return c ? (c[lang] || c.en) : id;
@@ -276,7 +285,7 @@ function renderLobby() {
   $('lobby-code').textContent = state.id;
   const list = $('lobby-players');
   list.innerHTML = '';
-  for (const p of state.players) list.appendChild(playerLi(p));
+  for (const p of state.players) list.appendChild(playerLi(p, true));
 
   const host = isHost();
   $('host-settings').classList.toggle('hidden', !host);
@@ -296,11 +305,12 @@ function syncSettingsControls() {
   $('timer-val').textContent = state.settings.turnSeconds;
 }
 
-function playerLi(p) {
+function playerLi(p, controls) {
   const li = document.createElement('li');
   if (p.id === playerId) li.classList.add('me');
   if (state.currentPlayerId === p.id && state.phase !== 'lobby') li.classList.add('turn');
   if (!p.connected) li.classList.add('off');
+
   const name = document.createElement('span');
   name.className = 'pname';
   name.innerHTML = `<span>${escapeHtml(p.name)}</span>`;
@@ -308,11 +318,32 @@ function playerLi(p) {
     const b = document.createElement('span');
     b.className = 'badge-host'; b.textContent = t('host');
     name.appendChild(b);
+  } else if (isCoHost(p.id)) {
+    const b = document.createElement('span');
+    b.className = 'badge-cohost'; b.textContent = t('cohost');
+    name.appendChild(b);
   }
+
+  const right = document.createElement('span');
+  right.className = 'pright';
+
+  // Hosts get a co-host toggle next to every other player (lobby only).
+  if (controls && isHost() && p.id !== state.hostId && p.id !== playerId) {
+    const co = isCoHost(p.id);
+    const btn = document.createElement('button');
+    btn.className = 'ghost cohost-btn' + (co ? ' active' : '');
+    btn.textContent = co ? t('remove_cohost') : t('make_cohost');
+    btn.addEventListener('click', () => sendWs({ type: 'setCoHost', targetId: p.id, value: !co }));
+    right.appendChild(btn);
+  }
+
   const score = document.createElement('span');
   score.className = 'score-pill';
   score.textContent = p.score;
-  li.appendChild(name); li.appendChild(score);
+  right.appendChild(score);
+
+  li.appendChild(name);
+  li.appendChild(right);
   return li;
 }
 
