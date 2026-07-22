@@ -79,6 +79,8 @@ function serializeRoom(room) {
     currentLetter: room.currentLetter,
     usedLetters: room.usedLetters,
     letterPool: room.letterPool,
+    failedThisLetter: [...room.failedThisLetter],
+    unsolvedLetters: room.unsolvedLetters,
     lastResult: room.lastResult,
     createdAt: room.createdAt,
     updatedAt: room.updatedAt,
@@ -111,6 +113,8 @@ function reconstructRoom(g) {
     letterPool: g.letterPool || [],
     currentAnswer: null,
     votes: {},
+    failedThisLetter: new Set(g.failedThisLetter || []),
+    unsolvedLetters: g.unsolvedLetters || [],
     lastResult: g.lastResult || null,
     timerEndsAt: null,
     timer: null,
@@ -186,6 +190,8 @@ function createRoom(hostName) {
     letterPool: [],
     currentAnswer: null,
     votes: {}, // voterId -> 'approve' | 'reject'
+    failedThisLetter: new Set(), // player ids who already missed the current letter
+    unsolvedLetters: [], // letters nobody managed to answer
     lastResult: null, // { letter, name, answer, success }
     timerEndsAt: null,
     timer: null,
@@ -265,7 +271,9 @@ function snapshot(room) {
       votes: Object.keys(room.votes).length,
       eligibleVoters: eligibleVoters(room).length,
       lastResult: room.lastResult,
-      timerEndsAt: room.timerEndsAt
+      timerEndsAt: room.timerEndsAt,
+      retryFailedCount: room.failedThisLetter.size,
+      unsolvedLetters: room.unsolvedLetters
     }
   };
 }
@@ -293,11 +301,28 @@ function startGame(room) {
   room.usedLetters = [];
   room.currentLetter = null;
   room.lastResult = null;
+  room.failedThisLetter = new Set();
+  room.unsolvedLetters = [];
   // Reset per-game scores; snake through connected players.
   room.turnOrder = connectedPlayers(room).map(p => p.id);
   for (const p of room.players.values()) p.score = 0;
   room.currentIdx = 0;
   startTurn(room);
+}
+
+// Moves room.currentIdx forward to the next player who is connected and (if a
+// failedSet is given) hasn't already missed the current letter. Returns false
+// if nobody in the rotation qualifies.
+function advanceToEligiblePlayer(room, failedSet) {
+  if (room.turnOrder.length === 0) return false;
+  let guard = room.turnOrder.length;
+  while (guard-- > 0) {
+    const pid = room.turnOrder[room.currentIdx];
+    const p = room.players.get(pid);
+    if (p && p.connected && (!failedSet || !failedSet.has(pid))) return true;
+    room.currentIdx = (room.currentIdx + 1) % room.turnOrder.length;
+  }
+  return false;
 }
 
 function takeLetter(room) {
@@ -313,25 +338,31 @@ function takeLetter(room) {
   return letter;
 }
 
-function startTurn(room) {
+// keepLetter=true re-presents the current letter to the next eligible player
+// (a retry after someone missed it) instead of drawing a new one.
+function startTurn(room, keepLetter = false) {
   clearTimers(room);
   room.currentAnswer = null;
   room.votes = {};
 
-  // Skip disconnected players; end if nobody is connected.
+  // End if nobody is connected.
   if (connectedPlayers(room).length === 0) return endGame(room);
 
-  let guard = room.turnOrder.length;
-  while (guard-- > 0) {
-    const p = room.players.get(room.turnOrder[room.currentIdx]);
-    if (p && p.connected) break;
-    room.currentIdx = (room.currentIdx + 1) % room.turnOrder.length;
+  const failedSet = keepLetter ? room.failedThisLetter : null;
+  if (!advanceToEligiblePlayer(room, failedSet)) {
+    // Nobody left who hasn't already missed this letter (shouldn't normally
+    // happen since resolveTurn checks exhaustion first) — fall back to anyone connected.
+    advanceToEligiblePlayer(room, null);
   }
 
-  const letter = takeLetter(room);
-  if (letter == null) return endGame(room);
-  room.currentLetter = letter;
-  room.usedLetters.push(letter);
+  if (!keepLetter) {
+    const letter = takeLetter(room);
+    if (letter == null) return endGame(room);
+    room.currentLetter = letter;
+    room.usedLetters.push(letter);
+    room.failedThisLetter = new Set();
+  }
+
   room.phase = 'answering';
   room.timerEndsAt = Date.now() + room.settings.turnSeconds * 1000;
   room.timer = setTimeout(() => resolveTurn(room, false), room.settings.turnSeconds * 1000);
@@ -406,20 +437,42 @@ function setCoHost(room, requesterId, targetId, value) {
 function resolveTurn(room, success) {
   clearTimers(room);
   const player = currentPlayer(room);
-  if (player) {
-    if (success) {
-      player.score += 1;
-      recordPoint(player.name, room.settings.category);
-    }
-    room.lastResult = {
-      letter: room.currentLetter,
-      name: player.name,
-      answer: room.currentAnswer,
-      success
-    };
+
+  if (!player) {
+    room.currentIdx = (room.currentIdx + 1) % Math.max(room.turnOrder.length, 1);
+    return startTurn(room);
   }
+
+  room.lastResult = {
+    letter: room.currentLetter,
+    name: player.name,
+    answer: room.currentAnswer,
+    success
+  };
+
+  if (success) {
+    player.score += 1;
+    recordPoint(player.name, room.settings.category);
+    room.currentIdx = (room.currentIdx + 1) % Math.max(room.turnOrder.length, 1);
+    return startTurn(room); // draw a fresh letter
+  }
+
+  // Miss: this letter now goes to the next player instead of moving on,
+  // unless everyone connected has already missed it.
+  room.failedThisLetter.add(player.id);
   room.currentIdx = (room.currentIdx + 1) % Math.max(room.turnOrder.length, 1);
-  startTurn(room);
+
+  const activeCount = connectedPlayers(room).length;
+  const exhausted = activeCount === 0 || room.failedThisLetter.size >= activeCount;
+  if (exhausted) {
+    if (room.currentLetter && !room.unsolvedLetters.includes(room.currentLetter)) {
+      room.unsolvedLetters.push(room.currentLetter);
+    }
+    room.failedThisLetter = new Set();
+    startTurn(room); // draw a fresh letter
+  } else {
+    startTurn(room, true); // retry: same letter, next eligible player
+  }
 }
 
 function endGame(room) {
@@ -457,12 +510,9 @@ function resumeGame(room, playerId) {
     clearTimers(room);
     room.currentAnswer = null;
     room.votes = {};
-    // Make sure the turn points at someone who is actually here.
-    let guard = room.turnOrder.length;
-    while (guard-- > 0) {
-      const p = room.players.get(room.turnOrder[room.currentIdx]);
-      if (p && p.connected) break;
-      room.currentIdx = (room.currentIdx + 1) % room.turnOrder.length;
+    // Make sure the turn points at someone who is here and hasn't already missed it.
+    if (!advanceToEligiblePlayer(room, room.failedThisLetter)) {
+      advanceToEligiblePlayer(room, null);
     }
     room.phase = 'answering';
     room.timerEndsAt = Date.now() + room.settings.turnSeconds * 1000;

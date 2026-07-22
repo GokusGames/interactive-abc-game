@@ -12,8 +12,10 @@ and desktop. English by default, with a Hebrew (RTL) option.
 - **Unlimited players** per room. Create a game, share the link, everyone joins the same live room.
 - **Live sync**: current turn, letter, scores and timer update instantly for everyone (WebSocket).
 - **Turn flow**: the player in turn types an answer → the other players vote **✓ Correct** or **✗ Skip/Fail** → point is awarded and the game moves to the next letter/player.
+- **Retry on a miss**: if the current player is voted wrong (or times out), the letter isn't wasted — it passes to the **next player** to try. Only once every connected player has missed a letter does it move on, and that letter is recorded as **unsolved** (shown on the results screen at the end).
 - **Letter modes**: `A→Z`, `Z→A`, `א→ת`, `ת→א`, and **random** (a used letter never comes back).
-- **Per-turn timer** (default 15s, configurable 5–60s). Time runs out → turn is skipped.
+- **Per-turn timer** (default 15s, configurable 5–60s). Time runs out → counts as a miss (see retry above).
+- **Co-hosts**: the host can grant any other player full host powers with one click (a "+ co-host" button next to their name in the lobby) — they get the same settings screen and the same start/pause/resume/skip/finish controls.
 - **Pause & continue later / Finish**: the host can **pause** a game (it's saved and can be resumed from the exact same letter, player and scores) or **finish** it early.
 - **Games list**: a browsable list of every game — finished and unfinished. Open a finished game to review its result, or continue an unfinished one from where it stopped. Games survive disconnects **and full server restarts** (saved to `data/games.json`).
 - **Persistent public leaderboard** — cumulative scores per player, overall and per category, surviving disconnects and reconnects.
