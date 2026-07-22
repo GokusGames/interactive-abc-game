@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>ABC Game</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔤</text></svg>" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" data-i18n="title">🔤 ABC Game</div>
+    <div class="topbar-actions">
+      <button id="games-btn" class="ghost" data-i18n="games">Games</button>
+      <button id="lb-btn" class="ghost" data-i18n="leaderboard">Leaderboard</button>
+      <select id="lang-select" class="lang" aria-label="Language">
+        <option value="en">EN</option>
+        <option value="he">עברית</option>
+      </select>
+    </div>
+  </header>
+
+  <main id="app">
+    <!-- HOME -->
+    <section id="screen-home" class="screen active card">
+      <h1 data-i18n="welcome">Interactive ABC Game</h1>
+      <p class="muted" data-i18n="tagline">Pick a category, race through the alphabet, score points with friends.</p>
+
+      <label data-i18n="your_name">Your name</label>
+      <input id="name-input" type="text" maxlength="24" placeholder="..." />
+
+      <div id="join-hint" class="hidden info">
+        <span data-i18n="joining_room">Joining room</span> <strong id="join-room-code"></strong>
+      </div>
+
+      <div class="row">
+        <button id="create-btn" class="primary" data-i18n="create_game">Create Game</button>
+        <button id="join-btn" class="primary hidden" data-i18n="join_game">Join Game</button>
+      </div>
+
+      <div class="divider"><span data-i18n="or">or</span></div>
+      <div class="row">
+        <input id="join-code-input" type="text" maxlength="6" placeholder="ROOM CODE" class="code-input" />
+        <button id="join-code-btn" data-i18n="join">Join</button>
+      </div>
+    </section>
+
+    <!-- LOBBY -->
+    <section id="screen-lobby" class="screen card">
+      <div class="room-head">
+        <div>
+          <div class="muted" data-i18n="room_code">Room code</div>
+          <div class="room-code" id="lobby-code"></div>
+        </div>
+        <button id="copy-link" class="ghost" data-i18n="copy_link">Copy invite link</button>
+      </div>
+
+      <h2 data-i18n="players">Players</h2>
+      <ul id="lobby-players" class="players"></ul>
+
+      <div id="host-settings">
+        <h2 data-i18n="settings">Game settings</h2>
+        <label data-i18n="category">Category</label>
+        <select id="set-category"></select>
+
+        <label data-i18n="letter_mode">Letter order</label>
+        <select id="set-lettermode"></select>
+
+        <label><span data-i18n="turn_timer">Turn timer</span>: <span id="timer-val"></span><span data-i18n="seconds_short">s</span></label>
+        <input id="set-timer" type="range" min="5" max="60" step="5" />
+
+        <button id="start-btn" class="primary" data-i18n="start_game">Start Game</button>
+      </div>
+      <p id="waiting-host" class="muted hidden" data-i18n="waiting_host">Waiting for the host to start…</p>
+    </section>
+
+    <!-- GAME -->
+    <section id="screen-game" class="screen card">
+      <div class="game-top">
+        <div class="letter-badge" id="current-letter">?</div>
+        <div class="game-meta">
+          <div class="category-name" id="game-category"></div>
+          <div class="progress" id="letter-progress"></div>
+        </div>
+        <div class="timer-ring" id="timer-ring"><span id="timer-num">–</span></div>
+      </div>
+
+      <div id="turn-banner" class="turn-banner"></div>
+
+      <!-- answering: current player -->
+      <div id="answer-box" class="phase-box hidden">
+        <input id="answer-input" type="text" maxlength="100" placeholder="..." />
+        <button id="answer-submit" class="primary" data-i18n="submit">Submit</button>
+      </div>
+
+      <!-- voting -->
+      <div id="vote-box" class="phase-box hidden">
+        <div class="answer-shown"><span id="answer-letter"></span><span id="answer-text"></span></div>
+        <div id="vote-actions" class="row hidden">
+          <button id="vote-approve" class="approve" data-i18n="approve">✓ Correct</button>
+          <button id="vote-reject" class="reject" data-i18n="reject">✗ Skip / Fail</button>
+        </div>
+        <p id="vote-waiting" class="muted hidden"></p>
+        <p id="vote-count" class="muted"></p>
+      </div>
+
+      <div id="result-flash" class="result-flash hidden"></div>
+
+      <h3 data-i18n="scoreboard">Scoreboard</h3>
+      <ul id="game-scores" class="players"></ul>
+      <div id="host-controls" class="row hidden">
+        <button id="host-skip-btn" class="ghost" data-i18n="host_skip">Skip turn</button>
+        <button id="pause-btn" class="ghost" data-i18n="pause_game">Pause · continue later</button>
+        <button id="finish-btn" class="ghost" data-i18n="finish_game">Finish game</button>
+      </div>
+    </section>
+
+    <!-- PAUSED -->
+    <section id="screen-paused" class="screen card">
+      <h1 data-i18n="game_paused">Game Paused</h1>
+      <div class="game-top">
+        <div class="letter-badge" id="paused-letter">?</div>
+        <div class="game-meta">
+          <div class="category-name" id="paused-category"></div>
+          <div class="progress" id="paused-progress"></div>
+        </div>
+      </div>
+      <p class="muted" id="paused-note" data-i18n="paused_note">The game is saved. Resume any time from the same spot.</p>
+      <h3 data-i18n="scoreboard">Scoreboard</h3>
+      <ul id="paused-scores" class="players"></ul>
+      <div class="row">
+        <button id="resume-btn" class="primary hidden" data-i18n="resume">Resume Game</button>
+        <button id="paused-home-btn" class="ghost" data-i18n="home">Home</button>
+      </div>
+      <p id="waiting-resume" class="muted hidden" data-i18n="waiting_resume">Waiting for the host to resume…</p>
+    </section>
+
+    <!-- END -->
+    <section id="screen-end" class="screen card">
+      <h1 data-i18n="game_over">Game Over</h1>
+      <div id="winner-line" class="winner"></div>
+      <ul id="final-scores" class="players"></ul>
+      <div class="row">
+        <button id="playagain-btn" class="primary hidden" data-i18n="play_again">Play Again</button>
+        <button id="home-btn" class="ghost" data-i18n="home">Home</button>
+      </div>
+      <p id="waiting-restart" class="muted hidden" data-i18n="waiting_restart">Waiting for the host…</p>
+    </section>
+  </main>
+
+  <!-- Leaderboard modal -->
+  <div id="lb-modal" class="modal hidden">
+    <div class="modal-card card">
+      <div class="modal-head">
+        <h2 data-i18n="global_leaderboard">Global Leaderboard</h2>
+        <button id="lb-close" class="ghost">✕</button>
+      </div>
+      <label data-i18n="filter_category">Filter by category</label>
+      <select id="lb-category"><option value="__all__" data-i18n="overall">Overall</option></select>
+      <ol id="lb-list" class="lb-list"></ol>
+    </div>
+  </div>
+
+  <!-- Games list modal -->
+  <div id="games-modal" class="modal hidden">
+    <div class="modal-card card">
+      <div class="modal-head">
+        <h2 data-i18n="games_played">Games</h2>
+        <button id="games-close" class="ghost">✕</button>
+      </div>
+      <p class="muted" data-i18n="games_hint">Open a finished game to review it, or continue an unfinished one from where it stopped.</p>
+      <ul id="games-list" class="games-list"></ul>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
