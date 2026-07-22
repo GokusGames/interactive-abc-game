@@ -8,6 +8,10 @@ const I18N = {
   en: {
     title: '🔤 ABC Game',
     leaderboard: 'Leaderboard',
+    your_room: 'Your Room',
+    back_to_room: 'Back to Room',
+    create_new_room: '+ Create New Room',
+    confirm_leave_room: 'This will leave your current room. Create a new one anyway?',
     welcome: 'Interactive ABC Game',
     tagline: 'Pick a category, race through the alphabet, score points with friends.',
     your_name: 'Your name',
@@ -88,6 +92,10 @@ const I18N = {
   he: {
     title: '🔤 משחק א״ב',
     leaderboard: 'טבלת שיאים',
+    your_room: 'החדר שלך',
+    back_to_room: 'חזרה לחדר',
+    create_new_room: '+ פתח חדר חדש',
+    confirm_leave_room: 'פעולה זו תוציא אותך מהחדר הנוכחי. לפתוח חדר חדש בכל זאת?',
     welcome: 'משחק א״ב אינטראקטיבי',
     tagline: 'בחרו קטגוריה, רוצו על האותיות, וצברו נקודות עם חברים.',
     your_name: 'השם שלך',
@@ -168,6 +176,10 @@ const I18N = {
   ru: {
     title: '🔤 Игра Алфавит',
     leaderboard: 'Таблица лидеров',
+    your_room: 'Ваша комната',
+    back_to_room: 'Вернуться в комнату',
+    create_new_room: '+ Создать новую комнату',
+    confirm_leave_room: 'Вы покинете текущую комнату. Всё равно создать новую?',
     welcome: 'Интерактивная игра "Алфавит"',
     tagline: 'Выберите категорию, пройдите весь алфавит и зарабатывайте очки с друзьями.',
     your_name: 'Ваше имя',
@@ -275,6 +287,7 @@ let ws = null;
 let wsReady = false;
 let pendingJoin = null; // { mode:'create'|'join', roomId }
 let myRoomId = null; // set once we're in a room, used to auto-rejoin after a drop
+let homeOverlay = false; // viewing "Home" while still connected to a room
 let hasVoted = false;
 let lastPhaseKey = '';
 
@@ -355,8 +368,21 @@ function showScreen(id) {
 }
 
 function render() {
-  if (!state) { showScreen('screen-home'); return; }
-  $('game-category'); // noop
+  $('home-btn-top').classList.toggle('hidden', !state);
+
+  if (!state) {
+    $('home-inroom').classList.add('hidden');
+    $('home-fresh').classList.remove('hidden');
+    showScreen('screen-home');
+    return;
+  }
+
+  if (homeOverlay) {
+    renderHomeInRoom();
+    showScreen('screen-home');
+    return;
+  }
+
   switch (state.phase) {
     case 'lobby': renderLobby(); showScreen('screen-lobby'); break;
     case 'answering':
@@ -364,6 +390,18 @@ function render() {
     case 'paused': renderPaused(); showScreen('screen-paused'); break;
     case 'ended': renderEnd(); showScreen('screen-end'); break;
   }
+}
+
+// "Home" while still connected to a room — lets you see who's around and
+// jump back in, or deliberately start a different room, without ever
+// disconnecting from this one in the background.
+function renderHomeInRoom() {
+  $('home-fresh').classList.add('hidden');
+  $('home-inroom').classList.remove('hidden');
+  $('home-room-code').textContent = state.id;
+  const list = $('home-players');
+  list.innerHTML = '';
+  for (const p of state.players) list.appendChild(playerLi(p, true));
 }
 
 function isHost() {
@@ -791,11 +829,8 @@ function wireEvents() {
 
   $('start-btn').addEventListener('click', () => sendWs({ type: 'start' }));
 
-  $('copy-link').addEventListener('click', () => {
-    const link = `${location.origin}?room=${state.id}`;
-    navigator.clipboard.writeText(link).then(() => toast(t('copied')),
-      () => { prompt('Link:', link); });
-  });
+  $('copy-link').addEventListener('click', copyInviteLink);
+  $('home-copy-link').addEventListener('click', copyInviteLink);
 
   $('answer-submit').addEventListener('click', submitAnswer);
   $('answer-input').addEventListener('keydown', e => { if (e.key === 'Enter') submitAnswer(); });
@@ -806,10 +841,17 @@ function wireEvents() {
   $('pause-btn').addEventListener('click', () => sendWs({ type: 'pause' }));
   $('finish-btn').addEventListener('click', () => sendWs({ type: 'finish' }));
   $('resume-btn').addEventListener('click', () => sendWs({ type: 'resume' }));
-  $('paused-home-btn').addEventListener('click', () => { location.href = location.origin; });
+  $('paused-home-btn').addEventListener('click', goHome);
 
   $('playagain-btn').addEventListener('click', () => sendWs({ type: 'restart' }));
-  $('home-btn').addEventListener('click', () => { location.href = location.origin; });
+  $('home-btn').addEventListener('click', goHome);
+  $('home-btn-top').addEventListener('click', goHome);
+  $('back-to-room-btn').addEventListener('click', () => { homeOverlay = false; render(); });
+  $('new-room-btn').addEventListener('click', () => {
+    if (!confirm(t('confirm_leave_room'))) return;
+    homeOverlay = false;
+    doJoin({ mode: 'create' });
+  });
 
   $('lb-btn').addEventListener('click', () => {
     sendWs({ type: 'leaderboard' });
@@ -847,6 +889,19 @@ function voteClick(value) {
 function requireName() {
   if (!myName) { toast(t('name_required')); $('name-input').focus(); return false; }
   return true;
+}
+
+// "Home" never disconnects you from a room you're already in — it just
+// switches the local view. The WebSocket (and the room) stay exactly as they were.
+function goHome() {
+  if (state) { homeOverlay = true; render(); }
+}
+
+function copyInviteLink() {
+  if (!state) return;
+  const link = `${location.origin}?room=${state.id}`;
+  navigator.clipboard.writeText(link).then(() => toast(t('copied')),
+    () => { prompt('Link:', link); });
 }
 
 function reLabelSettings() {

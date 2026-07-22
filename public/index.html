@@ -11,6 +11,7 @@
   <header class="topbar">
     <div class="brand" data-i18n="title">🔤 ABC Game</div>
     <div class="topbar-actions">
+      <button id="home-btn-top" class="ghost hidden" data-i18n="home">Home</button>
       <button id="games-btn" class="ghost" data-i18n="games">Games</button>
       <button id="lb-btn" class="ghost" data-i18n="leaderboard">Leaderboard</button>
       <select id="lang-select" class="lang" aria-label="Language">
@@ -24,25 +25,49 @@
   <main id="app">
     <!-- HOME -->
     <section id="screen-home" class="screen active card">
-      <h1 data-i18n="welcome">Interactive ABC Game</h1>
-      <p class="muted" data-i18n="tagline">Pick a category, race through the alphabet, score points with friends.</p>
+      <!-- Shown when you're already connected to a room and just looking at Home -->
+      <div id="home-inroom" class="hidden">
+        <h1 data-i18n="your_room">Your Room</h1>
+        <div class="room-head">
+          <div>
+            <div class="muted" data-i18n="room_code">Room code</div>
+            <div class="room-code" id="home-room-code"></div>
+          </div>
+          <button id="home-copy-link" class="ghost" data-i18n="copy_link">Copy invite link</button>
+        </div>
 
-      <label data-i18n="your_name">Your name</label>
-      <input id="name-input" type="text" maxlength="24" placeholder="..." />
+        <h2 data-i18n="players">Players</h2>
+        <ul id="home-players" class="players"></ul>
 
-      <div id="join-hint" class="hidden info">
-        <span data-i18n="joining_room">Joining room</span> <strong id="join-room-code"></strong>
+        <div class="row">
+          <button id="back-to-room-btn" class="primary" data-i18n="back_to_room">Back to Room</button>
+        </div>
+        <div class="divider"><span data-i18n="or">or</span></div>
+        <button id="new-room-btn" class="ghost" data-i18n="create_new_room">+ Create New Room</button>
       </div>
 
-      <div class="row">
-        <button id="create-btn" class="primary" data-i18n="create_game">Create Game</button>
-        <button id="join-btn" class="primary hidden" data-i18n="join_game">Join Game</button>
-      </div>
+      <!-- Shown when you're not connected to any room -->
+      <div id="home-fresh">
+        <h1 data-i18n="welcome">Interactive ABC Game</h1>
+        <p class="muted" data-i18n="tagline">Pick a category, race through the alphabet, score points with friends.</p>
 
-      <div class="divider"><span data-i18n="or">or</span></div>
-      <div class="row">
-        <input id="join-code-input" type="text" maxlength="6" placeholder="ROOM CODE" class="code-input" />
-        <button id="join-code-btn" data-i18n="join">Join</button>
+        <label data-i18n="your_name">Your name</label>
+        <input id="name-input" type="text" maxlength="24" placeholder="..." />
+
+        <div id="join-hint" class="hidden info">
+          <span data-i18n="joining_room">Joining room</span> <strong id="join-room-code"></strong>
+        </div>
+
+        <div class="row">
+          <button id="create-btn" class="primary" data-i18n="create_game">Create Game</button>
+          <button id="join-btn" class="primary hidden" data-i18n="join_game">Join Game</button>
+        </div>
+
+        <div class="divider"><span data-i18n="or">or</span></div>
+        <div class="row">
+          <input id="join-code-input" type="text" maxlength="6" placeholder="ROOM CODE" class="code-input" />
+          <button id="join-code-btn" data-i18n="join">Join</button>
+        </div>
       </div>
     </section>
 
